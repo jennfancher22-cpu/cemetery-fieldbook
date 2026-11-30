@@ -8247,37 +8247,6 @@ const oldHub=$('simpleDataHub');if(oldHub)oldHub.hidden=true;
 // Show privacy message only if user has opted into a cloud connection.
 function privacy(){const el=$('cloudPrivacyNotice');if(el)el.hidden=!localStorage.getItem('fieldbook_cloud_live_refresh_token_v2')}
 privacy();window.addEventListener('fieldbook-live-cloud-status',privacy);window.addEventListener('storage',privacy);document.addEventListener('visibilitychange',privacy);$('headerCloudText')&&new MutationObserver(privacy).observe($('headerCloudText'),{childList:true});
-
-// v7.23.27 repair: keep the existing read-only conflict inspector reachable
-// from the compact Sync status panel. Earlier interface cleanup hid its
-// original parent; the inspector must live in the visible quick-sync slot.
-(function restoreVisibleConflictInspector(){
- 'use strict';
- const panel=document.getElementById('syncConflictPanel');
- const slot=document.getElementById('syncQuickConflictSlot');
- if(!panel||!slot)return;
- // Move the original node (never clone it) so all existing listeners remain.
- if(panel.parentElement!==slot)slot.appendChild(panel);
- const pauseKey='fieldbook_live_auto_device_paused_reason_v1';
- const tokenKey='fieldbook_cloud_live_refresh_token_v2';
- function refresh(){
-  const reason=localStorage.getItem(pauseKey)||'';
-  const connected=!!localStorage.getItem(tokenKey);
-  const needsConflict=/conflict\(s\)|\bconflicting\b|Manual review needed/i.test(reason);
-  const show=connected&&!!reason&&needsConflict;
-  panel.hidden=!show;
-  panel.style.display=show?'block':'none';
-  panel.setAttribute('aria-hidden',String(!show));
- }
- refresh();
- window.addEventListener('fieldbook-live-sync-status',refresh);
- window.addEventListener('fieldbook-live-cloud-status',refresh);
- window.addEventListener('storage',e=>{
-  if(!e.key||e.key===pauseKey||e.key===tokenKey)refresh();
- });
- window.addEventListener('pageshow',refresh);
-})();
-
 // Search actions are not preselected; mark only the user's chosen action.
 for(const id of ['nearSearch','myLocation']){const b=$(id);if(!b)continue;b.classList.add('secondary');b.addEventListener('click',()=>{for(const k of ['nearSearch','myLocation'])$(k)?.classList.remove('nearby-search-active');b.classList.add('nearby-search-active')})}
 // Results automatically appear when filters change; retain the hide/results state.
@@ -8519,6 +8488,66 @@ choose.onchange=async ev=>{
  finally{button.disabled=false;ev.target.value=''}
 };
 if(exportBtn)exportBtn.onclick=()=>{if(!rows.length)return;const val=v=>'"'+String(v??'').replace(/"/g,'""')+'"';const names=['name','field','expected','actual','result'];const csv=[names.join(','),...rows.map(x=>names.map(k=>val(x[k])).join(','))].join('\r\n');download(new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'}),'fieldbook-integrity-audit-'+new Date().toISOString().slice(0,10)+'.csv')};
+})();
+</script>
+<!-- v7.23.27 sync conflict review visibility repair build 2 -->
+<script id="v72327ConflictReviewVisibilityRepair">
+(function(){
+ 'use strict';
+ const panel=document.getElementById('syncConflictPanel');
+ const slot=document.getElementById('syncQuickConflictSlot');
+ const fold=document.getElementById('syncQuickFold');
+ const pauseKey='fieldbook_live_auto_device_paused_reason_v1';
+ const tokenKey='fieldbook_cloud_live_refresh_token_v2';
+ if(!panel||!slot||!fold)return;
+ // The original reviewer is a single live DOM node with its existing handlers.
+ // Reparent it into the visible Sync status panel after the legacy interface
+ // cleanup has hidden its former Device synchronization container.
+ if(panel.parentElement!==slot)slot.appendChild(panel);
+ panel.removeAttribute('hidden');
+ panel.style.display='block';
+ panel.setAttribute('aria-hidden','false');
+ let stamp=document.getElementById('syncConflictRepairStamp');
+ if(!stamp){
+  stamp=document.createElement('p');
+  stamp.id='syncConflictRepairStamp';
+  stamp.className='hint';
+  stamp.textContent='Conflict review interface repair loaded · build 2';
+  const heading=panel.querySelector('h3');
+  if(heading)heading.insertAdjacentElement('afterend',stamp);else panel.prepend(stamp);
+ }
+ function refresh(){
+  const reason=localStorage.getItem(pauseKey)||'';
+  const quickText=(document.getElementById('syncQuickStatus')?.textContent||'');
+  const autoText=(document.getElementById('autoDeviceSyncStatus')?.textContent||'');
+  const combined=reason+' '+quickText+' '+autoText;
+  const paused=!!reason||/sync\s+paused/i.test(combined);
+  // Any saved safety pause should expose the read-only inspector. This avoids
+  // hiding the only review path when older builds format the pause reason
+  // differently from the current conflict detector.
+  const show=paused;
+  // Do not require a second token test here: the existing review handler performs
+  // its own authenticated cloud read and reports any connection problem safely.
+  panel.hidden=!show;
+  panel.style.display=show?'block':'none';
+  panel.setAttribute('aria-hidden',String(!show));
+  if(show){
+   const review=document.getElementById('syncConflictReview');
+   if(review)review.disabled=false;
+   if(stamp)stamp.textContent='Conflict review interface repair loaded · build 2';
+  }
+ }
+ refresh();
+ for(const eventName of ['fieldbook-live-sync-status','fieldbook-live-cloud-status','pageshow','focus','visibilitychange'])
+  window.addEventListener(eventName,refresh);
+ window.addEventListener('storage',e=>{if(!e.key||e.key===pauseKey||e.key===tokenKey)refresh()});
+ const status=document.getElementById('syncQuickStatus');
+ const auto=document.getElementById('autoDeviceSyncStatus');
+ if(typeof MutationObserver!=='undefined'){
+  const observer=new MutationObserver(refresh);
+  if(status)observer.observe(status,{childList:true,subtree:true,characterData:true});
+  if(auto)observer.observe(auto,{childList:true,subtree:true,characterData:true});
+ }
 })();
 </script>
 </body></html>
