@@ -6955,7 +6955,6 @@ const conflictQuickFold=document.getElementById('syncQuickFold');
 // Queue only one review, after the in-flight operation has completed.
 let conflictReviewQueued=false,conflictReviewRunning=false,conflictReviewTimer=null;
 let conflictReviewStartedAt=0;
-const conflictPauseIsActive=()=>/conflict\(s\)|\bconflicting\b|Manual review needed/i.test(localStorage.getItem(AUTO_PAUSED_KEY)||'');
 // v7.23.27: All-field read-only sync conflict inspector. Never discard a
 // package's non-note conflicts or assume that a generic field can safely
 // use the legacy note-only approval workflow.
@@ -7276,9 +7275,9 @@ async function executeConflictReview(){
 function processQueuedConflictReview(){
  if(!conflictReviewQueued||conflictReviewRunning)return;
  if(conflictReviewTimer!==null){clearTimeout(conflictReviewTimer);conflictReviewTimer=null}
- if(!conflictPauseIsActive()){
-  conflictReviewQueued=false;conflictStatus.textContent='The conflict is no longer pending. GraveHopper will continue its normal synchronization checks.';return;
- }
+ // An explicit user review must inspect the verified cloud packages even
+ // when this browser's local pause flag is absent or stale. This path is
+ // read-only; only the separate, explicitly approved resolution action writes.
  if(busy||autoDeviceRunning||conflictAutoApplying){
   if(Date.now()-conflictReviewStartedAt>30000){
    conflictReviewQueued=false;
@@ -7300,7 +7299,7 @@ conflictReviewButton.onclick=requestConflictReview;
 // A real user opening the paused panel automatically requests the comparison.
 // Background sync never opens the panel or starts a review.
 function openConflictComparisonForUser(){
- if(!conflictPauseIsActive()||conflictDraft||conflictItems.childElementCount)return;
+ if(conflictDraft||conflictItems.childElementCount)return;
  requestConflictReview();
 }
 conflictQuickFold?.addEventListener('fieldbook-user-open',openConflictComparisonForUser);
@@ -8490,7 +8489,7 @@ choose.onchange=async ev=>{
 if(exportBtn)exportBtn.onclick=()=>{if(!rows.length)return;const val=v=>'"'+String(v??'').replace(/"/g,'""')+'"';const names=['name','field','expected','actual','result'];const csv=[names.join(','),...rows.map(x=>names.map(k=>val(x[k])).join(','))].join('\r\n');download(new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'}),'fieldbook-integrity-audit-'+new Date().toISOString().slice(0,10)+'.csv')};
 })();
 </script>
-<!-- v7.23.27 sync conflict review visibility repair build 2 -->
+<!-- v7.23.27 sync conflict review visibility repair -->
 <script id="v72327ConflictReviewVisibilityRepair">
 (function(){
  'use strict';
@@ -8507,15 +8506,6 @@ if(exportBtn)exportBtn.onclick=()=>{if(!rows.length)return;const val=v=>'"'+Stri
  panel.removeAttribute('hidden');
  panel.style.display='block';
  panel.setAttribute('aria-hidden','false');
- let stamp=document.getElementById('syncConflictRepairStamp');
- if(!stamp){
-  stamp=document.createElement('p');
-  stamp.id='syncConflictRepairStamp';
-  stamp.className='hint';
-  stamp.textContent='Conflict review interface repair loaded · build 2';
-  const heading=panel.querySelector('h3');
-  if(heading)heading.insertAdjacentElement('afterend',stamp);else panel.prepend(stamp);
- }
  function refresh(){
   const reason=localStorage.getItem(pauseKey)||'';
   const quickText=(document.getElementById('syncQuickStatus')?.textContent||'');
@@ -8534,7 +8524,6 @@ if(exportBtn)exportBtn.onclick=()=>{if(!rows.length)return;const val=v=>'"'+Stri
   if(show){
    const review=document.getElementById('syncConflictReview');
    if(review)review.disabled=false;
-   if(stamp)stamp.textContent='Conflict review interface repair loaded · build 2';
   }
  }
  refresh();
